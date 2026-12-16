@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-15
     strategy:
       fail-fast: false
       matrix:
@@ -34,7 +34,7 @@ jobs:
 
       - name: Stub missing private frameworks
         run: |
-          SDK=$(ls -d "$THEOS"/sdks/iPhoneOS*.sdk | sort -V | tail -1)
+          SDK="$THEOS/sdks/iPhoneOS16.5.sdk"
           echo "Using $SDK"
           for fw in Weather AppSupport Preferences; do
             d="$SDK/System/Library/PrivateFrameworks/$fw.framework"
@@ -51,7 +51,7 @@ jobs:
           gmake package FINALPACKAGE=1 \
             THEOS_PACKAGE_SCHEME=${{ matrix.scheme }} \
             ARCHS="${{ matrix.archs }}" \
-            ADDITIONAL_LDFLAGS="-Wl,-undefined,dynamic_lookup"
+            TARGET="iphone:clang:16.5:15.0"
 
       - uses: actions/upload-artifact@v4
         with:

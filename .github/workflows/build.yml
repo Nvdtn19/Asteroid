@@ -1,5 +1,4 @@
-# Save as .github/workflows/build.yml
-name: Build debs
+name: Build rootless deb (Linux)
 
 on:
   push:
@@ -7,53 +6,38 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - scheme: rootless
-            archs: arm64
-            theos_repo: theos/theos
-          - scheme: roothide
-            archs: arm64e
-            theos_repo: roothide/theos
-
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install tools
-        run: brew install ldid dpkg make xz
-
-      - name: Install Theos (${{ matrix.theos_repo }}) and SDKs
+      - name: Install dependencies
         run: |
-          git clone --recursive --depth=1 https://github.com/${{ matrix.theos_repo }} "$HOME/theos"
-          rm -rf "$HOME/theos/sdks"
-          git clone --depth=1 https://github.com/theos/sdks "$HOME/theos/sdks"
+          sudo apt-get update
+          sudo apt-get install -y build-essential fakeroot git curl perl rsync unzip xz-utils
+          sudo curl -L https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_linux_x86_64 -o /usr/local/bin/ldid
+          sudo chmod +x /usr/local/bin/ldid
+
+      - name: Install Theos
+        run: |
+          git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
 
-      - name: Stub missing private frameworks
+      - name: Install iOS toolchain
         run: |
-          SDK="$THEOS/sdks/iPhoneOS16.5.sdk"
-          echo "Using $SDK"
-          for fw in Weather AppSupport Preferences; do
-            d="$SDK/System/Library/PrivateFrameworks/$fw.framework"
-            if [ ! -e "$d/$fw.tbd" ]; then
-              echo "Stubbing $fw"
-              mkdir -p "$d"
-              printf -- '--- !tapi-tbd\ntbd-version: 4\ntargets: [ arm64-ios, arm64e-ios ]\ninstall-name: /System/Library/PrivateFrameworks/%s.framework/%s\ncurrent-version: 1\nexports: []\n...\n' "$fw" "$fw" > "$d/$fw.tbd"
-            fi
-          done
+          curl -L https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain.tar.xz -o /tmp/tc.tar.xz
+          mkdir -p "$THEOS/toolchain"
+          tar -xJf /tmp/tc.tar.xz -C "$THEOS/toolchain"
+
+      - name: Install iOS SDK (with PrivateFrameworks)
+        run: |
+          git clone --depth 1 https://github.com/xybp888/iOS-SDKs.git /tmp/sdks
+          rm -rf "$THEOS/sdks"; mkdir -p "$THEOS/sdks"
+          cp -R /tmp/sdks/iPhoneOS16.5.sdk "$THEOS/sdks/"
 
       - name: Build
-        run: |
-          gmake clean || true
-          gmake package FINALPACKAGE=1 \
-            THEOS_PACKAGE_SCHEME=${{ matrix.scheme }} \
-            ARCHS="${{ matrix.archs }}" \
-            TARGET="iphone:clang:16.5:15.0"
+        run: make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
 
       - uses: actions/upload-artifact@v4
         with:
-          name: asteroid-${{ matrix.scheme }}
+          name: Asteroid-rootless-deb
           path: packages/*.deb

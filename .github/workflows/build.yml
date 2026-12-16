@@ -13,7 +13,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential fakeroot git curl perl rsync unzip xz-utils libtinfo5 libz3-dev
+          sudo apt-get install -y build-essential fakeroot git curl perl rsync unzip xz-utils libtinfo6 libz3-dev
           sudo curl -fL https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_linux_x86_64 -o /usr/local/bin/ldid
           sudo chmod +x /usr/local/bin/ldid
 
@@ -24,15 +24,14 @@ jobs:
 
       - name: Install iOS toolchain
         run: |
-          curl -fL https://github.com/sbingner/llvm-project/releases/download/v10.0.0-2/linux-ios-arm64e-clang-toolchain.tar.lzma -o /tmp/tc.tar.lzma
-          TMP=$(mktemp -d)
-          tar --lzma -xf /tmp/tc.tar.lzma -C "$TMP"
-          mkdir -p "$THEOS/toolchain/linux/iphone"
-          mv "$TMP"/ios-arm64e-clang-toolchain/* "$THEOS/toolchain/linux/iphone/"
+          mkdir -p "$THEOS/toolchain"
+          curl -fsSL https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-x86_64.tar.xz | tar -xJ -C "$THEOS/toolchain"
+          "$THEOS/toolchain/linux/iphone/bin/clang" --version
 
       - name: Install iOS SDK (with PrivateFrameworks)
         run: |
-          git clone --depth 1 https://github.com/xybp888/iOS-SDKs.git /tmp/sdks
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/xybp888/iOS-SDKs.git /tmp/sdks
+          git -C /tmp/sdks sparse-checkout set iPhoneOS16.5.sdk
           rm -rf "$THEOS/sdks"; mkdir -p "$THEOS/sdks"
           cp -R /tmp/sdks/iPhoneOS16.5.sdk "$THEOS/sdks/"
 

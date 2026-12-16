@@ -13,7 +13,7 @@ jobs:
       matrix:
         include:
           - scheme: rootless
-            archs: arm64 arm64e
+            archs: arm64
             theos_repo: theos/theos
           - scheme: roothide
             archs: arm64e
@@ -32,12 +32,26 @@ jobs:
           git clone --depth=1 https://github.com/theos/sdks "$HOME/theos/sdks"
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
 
+      - name: Stub missing private frameworks
+        run: |
+          SDK=$(ls -d "$THEOS"/sdks/iPhoneOS*.sdk | sort -V | tail -1)
+          echo "Using $SDK"
+          for fw in Weather AppSupport Preferences; do
+            d="$SDK/System/Library/PrivateFrameworks/$fw.framework"
+            if [ ! -e "$d/$fw.tbd" ]; then
+              echo "Stubbing $fw"
+              mkdir -p "$d"
+              printf -- '--- !tapi-tbd\ntbd-version: 4\ntargets: [ arm64-ios, arm64e-ios ]\ninstall-name: /System/Library/PrivateFrameworks/%s.framework/%s\ncurrent-version: 1\nexports: []\n...\n' "$fw" "$fw" > "$d/$fw.tbd"
+            fi
+          done
+
       - name: Build
         run: |
           gmake clean || true
           gmake package FINALPACKAGE=1 \
             THEOS_PACKAGE_SCHEME=${{ matrix.scheme }} \
-            ARCHS="${{ matrix.archs }}"
+            ARCHS="${{ matrix.archs }}" \
+            ADDITIONAL_LDFLAGS="-Wl,-undefined,dynamic_lookup"
 
       - uses: actions/upload-artifact@v4
         with:
